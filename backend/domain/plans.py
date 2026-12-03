@@ -29,7 +29,8 @@ def plan_record(conn, plan_id, *, lock=False):
 def plan_codes(conn, plan_id):
     return [
         row["slot_code"] for row in conn.execute(
-            "SELECT slot_code FROM wild_plan_slots WHERE plan_id=%s ORDER BY position", (plan_id,),
+            "SELECT slot_code FROM wild_plan_slots WHERE plan_id=%s AND status='current' ORDER BY position",
+            (plan_id,),
         )
     ]
 
@@ -37,13 +38,18 @@ def plan_codes(conn, plan_id):
 def itinerary_view(conn, plan_id):
     plan = plan_record(conn, plan_id, lock=True)
     assigned = conn.execute(
-        """SELECT ps.position,ps.relevance,s.code,l.title,l.venue,l.theme,s.starts,s.ends,
+        """SELECT ps.position,ps.relevance,ps.origin,ps.continuation_id,s.code,l.title,l.venue,l.theme,
+                  s.starts,s.ends,s.open,
                   r.headcount AS reserved,r.released_at
            FROM wild_plan_slots ps
            JOIN wild_slots s ON s.code=ps.slot_code
            JOIN wild_lessons l ON l.code=s.lesson_code
            LEFT JOIN wild_reservations r ON r.plan_id=ps.plan_id AND r.slot_code=ps.slot_code
-           WHERE ps.plan_id=%s ORDER BY ps.position""",
+           WHERE ps.plan_id=%s AND ps.status='current' ORDER BY ps.position""",
         (plan_id,),
     ).fetchall()
-    return {"plan": plan, "itinerary": assigned}
+    continuations = conn.execute(
+        "SELECT * FROM wild_plan_continuations WHERE plan_id=%s ORDER BY id",
+        (plan_id,),
+    ).fetchall()
+    return {"plan": plan, "itinerary": assigned, "continuations": continuations}
